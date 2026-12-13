@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>食物隱藏水足跡計算機 Water Footprint</title>
+<style>
+:root{--bg:#eef4f6;--card:#ffffff;--ink:#1e2b30;--mut:#5f737a;--acc:#14708c;--acc2:#2e9e6b;--line:#d3e0e4;--warn:#b06a28}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{background:linear-gradient(135deg,#0d4d63,#1a8fb5);color:#fff;padding:22px 16px}
+header h1{margin:0 0 4px;font-size:1.5rem}
+header p{margin:0;opacity:.93;font-size:.92rem;max-width:880px}
+main{max-width:980px;margin:0 auto;padding:14px 12px 30px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:1.12rem}
+.card h3{margin:14px 0 6px;font-size:1rem}
+.note{color:var(--mut);font-size:.86rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;border:1px solid var(--acc);background:#fff;color:var(--acc);border-radius:999px;padding:6px 14px;cursor:pointer}
+button:hover{background:var(--acc);color:#fff}
+button.small{padding:2px 10px;font-size:.85rem}
+button.danger{border-color:#b03a2e;color:#b03a2e}
+button.danger:hover{background:#b03a2e;color:#fff}
+select,input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input[type=number]{width:88px}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--mut);font-weight:600;font-size:.84rem}
+td.num,th.num{text-align:right}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#eef6f8;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat .v{font-size:1.3rem;font-weight:700;color:var(--acc)}
+.stat .k{color:var(--mut);font-size:.82rem}
+.bar{height:10px;background:#e2edf0;border-radius:999px;overflow:hidden;min-width:70px}
+.bar .fill{height:100%;background:linear-gradient(90deg,#2e9e6b,#14708c)}
+canvas{width:100%;height:auto;display:block;background:#fbfdfe;border:1px solid var(--line);border-radius:10px}
+.swap{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:#f7fbf8}
+.swap .save{color:var(--acc2);font-weight:700}
+.tag{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid var(--line);font-size:.78rem;color:var(--mut)}
+footer{max-width:980px;margin:0 auto;padding:0 12px 34px;color:var(--mut);font-size:.84rem}
+@media(max-width:560px){th.hide,td.hide{display:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>💧 食物的隱藏水：水足跡計算機</h1>
+<p>一公斤牛肉背後可能用掉上萬公升水——大部分是飼料作物喝掉的雨水與灌溉水。組一餐或一整天的菜單，看看總水足跡相當於幾次淋浴、換個食材能省多少。所有數值皆為<strong>估計的全球平均量級</strong>。</p>
+</header>
+<main>
+<section class="card">
+<h2>1. 組菜單</h2>
+<div class="row" id="presets" role="group" aria-label="預設菜單"></div>
+<h3>加入食物</h3>
+<div class="row">
+<label>食物 <select id="foodSel"></select></label>
+<label>份量（克） <input type="number" id="grams" min="1" step="10" value="150"></label>
+<button type="button" id="addBtn">＋ 加入</button>
+<span class="note" id="foodInfo"></span>
+</div>
+<p class="note">水足跡單位為公升／公斤（L/kg），為全球平均量級的估計（參考水足跡網路 Water Footprint Network 公布的產品水足跡量級）；實際值隨產地、灌溉方式、飼養方式與加工而差異很大，同一食物不同來源可差數倍。飲料類以原料乾重計（如咖啡豆、茶葉），請用實際用量克數。</p>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>食物</th><th class="num hide">L/kg（估計）</th><th class="num">份量 g</th><th class="num">水足跡 L</th><th class="hide">占比</th><th></th></tr></thead>
+<tbody id="menuBody"></tbody>
+</table>
+</div>
+<p class="note" id="emptyNote">菜單是空的——點上面的預設菜單，或自己加入食物。</p>
+</section>
+
+<section class="card">
+<h2>2. 總量與生活換算</h2>
+<div class="stats" id="totalStats"></div>
+<h3>各食物水足跡（前 8 名）</h3>
+<canvas id="chart" width="920" height="320" aria-label="各食物水足跡長條圖"></canvas>
+<h3>換算成日常生活</h3>
+<div id="compareList"></div>
+<p class="note">換算假設（皆為估計）：淋浴約 10 L/分鐘 × 5 分鐘 = 50 L；泡澡約 80 L；沖馬桶約 6 L/次；洗衣機約 50 L/次；飲水以每人每日約 2 L 計。注意：食物水足跡多為「綠水」（雨水）與「藍水」（灌溉／地表地下水）的總和，與家中自來水並非同一種水，換算是為了感受量級，不是說省下食物就能直接多洗幾次澡。</p>
+</section>
+
+<section class="card">
+<h2>3. 換食材，省多少水？</h2>
+<div id="swapList"></div>
+<div class="stats" id="extraStats" style="margin-top:12px"></div>
+<p class="note">替代建議以同類用途、量級較低者為例（如牛肉→雞肉／豆腐、起司→雞蛋、咖啡→茶）；營養、口味與價格不在本工具考量內，飲食調整請依個人健康需求。週／月／年外推假設「每天都吃同一份菜單」，僅供感受累積量級。</p>
+</section>
+
+<section class="card">
+<h2>食物水足跡一覽（估計量級）</h2>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>食物</th><th>類別</th><th class="num">L/kg（估計）</th><th class="num">常見一份</th><th class="num">一份約 L</th></tr></thead>
+<tbody id="refBody"></tbody>
+</table>
+</div>
+</section>
+</main>
+<footer>
+<p><strong>免責聲明：</strong>本頁為非營利教育用途的估算工具。食物水足跡為全球平均量級的估計值（量級參考水足跡網路等公開研究），實際值因產地氣候、灌溉、飼養與加工方式而異，可能與本頁數字相差數倍；本工具不應作為採購、飲食或環境申報的精確依據。替代建議僅比較水量，不代表營養或健康建議。</p>
+</footer>
+<script>
+'use strict';
+/* lPerKg：全球平均量級估計（L/kg）；serving：常見一份克數（參考用） */
+var FOODS=[
+ {id:'beef',name:'牛肉',cat:'肉類',lPerKg:15400,serving:150,swap:'chicken'},
+ {id:'lamb',name:'羊肉',cat:'肉類',lPerKg:10400,serving:150,swap:'chicken'},
+ {id:'pork',name:'豬肉',cat:'肉類',lPerKg:6000,serving:150,swap:'chicken'},
+ {id:'chicken',name:'雞肉',cat:'肉類',lPerKg:4300,serving:150,swap:'tofu'},
+ {id:'shrimp',name:'蝦',cat:'海鮮',lPerKg:3000,serving:100,swap:'egg'},
+ {id:'egg',name:'雞蛋',cat:'蛋奶',lPerKg:3300,serving:60,swap:'tofu'},
+ {id:'cheese',name:'起司',cat:'蛋奶',lPerKg:3200,serving:40,swap:'egg'},
+ {id:'butter',name:'奶油',cat:'蛋奶',lPerKg:5600,serving:15,swap:'oliveoil'},
+ {id:'milk',name:'牛奶',cat:'蛋奶',lPerKg:1020,serving:250,swap:'oatdrink'},
+ {id:'oatdrink',name:'燕麥奶（估計）',cat:'蛋奶',lPerKg:300,serving:250,swap:null},
+ {id:'tofu',name:'豆腐／豆製品',cat:'植物蛋白',lPerKg:2100,serving:150,swap:'lentils'},
+ {id:'lentils',name:'扁豆（乾）',cat:'植物蛋白',lPerKg:5900,serving:60,swap:'tofu'},
+ {id:'nuts',name:'堅果（混合）',cat:'植物蛋白',lPerKg:9100,serving:30,swap:'tofu'},
+ {id:'rice',name:'白米（乾）',cat:'主食',lPerKg:2500,serving:80,swap:'potato'},
+ {id:'bread',name:'麵包（小麥）',cat:'主食',lPerKg:1600,serving:60,swap:'potato'},
+ {id:'pasta',name:'義大利麵（乾）',cat:'主食',lPerKg:1850,serving:80,swap:'potato'},
+ {id:'potato',name:'馬鈴薯',cat:'主食',lPerKg:290,serving:150,swap:null},
+ {id:'tomato',name:'番茄',cat:'蔬果',lPerKg:210,serving:150,swap:null},
+ {id:'veg',name:'葉菜類（平均）',cat:'蔬果',lPerKg:240,serving:150,swap:null},
+ {id:'apple',name:'蘋果',cat:'蔬果',lPerKg:820,serving:180,swap:'banana'},
+ {id:'banana',name:'香蕉',cat:'蔬果',lPerKg:790,serving:120,swap:'orange'},
+ {id:'orange',name:'柳橙',cat:'蔬果',lPerKg:560,serving:150,swap:null},
+ {id:'avocado',name:'酪梨',cat:'蔬果',lPerKg:2000,serving:100,swap:'tomato'},
+ {id:'coffee',name:'咖啡豆（乾）',cat:'飲料原料',lPerKg:18900,serving:12,swap:'tea'},
+ {id:'tea',name:'茶葉（乾）',cat:'飲料原料',lPerKg:8900,serving:3,swap:null},
+ {id:'chocolate',name:'巧克力',cat:'甜點',lPerKg:17200,serving:40,swap:'sugar'},
+ {id:'sugar',name:'糖',cat:'甜點',lPerKg:1980,serving:10,swap:null},
+ {id:'oliveoil',name:'橄欖油',cat:'油脂',lPerKg:14400,serving:14,swap:null}
+];
+var PRESETS={
+ '牛肉漢堡餐':[{id:'beef',grams:180},{id:'bread',grams:80},{id:'cheese',grams:30},{id:'potato',grams:150},{id:'tomato',grams:60}],
+ '雞肉便當':[{id:'chicken',grams:150},{id:'rice',grams:80},{id:'veg',grams:150},{id:'egg',grams:60}],
+ '蔬食一餐':[{id:'tofu',grams:150},{id:'rice',grams:80},{id:'veg',grams:200},{id:'tomato',grams:100},{id:'banana',grams:120}],
+ '台式日常一天（示意）':[
+  {id:'egg',grams:60},{id:'bread',grams:60},{id:'milk',grams:250},{id:'coffee',grams:12},
+  {id:'pork',grams:120},{id:'rice',grams:80},{id:'veg',grams:150},
+  {id:'chicken',grams:120},{id:'rice',grams:80},{id:'veg',grams:150},{id:'apple',grams:180}],
+ '早餐：咖啡＋起司吐司':[{id:'coffee',grams:12},{id:'bread',grams:60},{id:'cheese',grams:30},{id:'milk',grams:100}]
+};
+/* 生活換算基準（公升，估計） */
+var COMPARE=[
+ {id:'shower',name:'淋浴（5 分鐘）',liters:50},
+ {id:'bath',name:'泡澡一次',liters:80},
+ {id:'drinking',name:'一人一天飲水（2 L）',liters:2},
+ {id:'flush',name:'沖馬桶一次',liters:6},
+ {id:'laundry',name:'洗衣機一次',liters:50}
+];
+function foodById(id){for(var i=0;i<FOODS.length;i++)if(FOODS[i].id===id)return FOODS[i];return null;}
+function itemWater(id,grams){
+ var f=foodById(id);if(!f)return 0;
+ return f.lPerKg*Math.max(0,Number(grams)||0)/1000;
+}
+/* items:[{id,grams}] -> 明細（含占比，依水量由大到小） */
+function breakdown(items){
+ var rows=(items||[]).map(function(it,i){
+  var f=foodById(it.id);
+  return {index:i,id:it.id,name:f?f.name:it.id,grams:Math.max(0,Number(it.grams)||0),
+   lPerKg:f?f.lPerKg:0,liters:itemWater(it.id,it.grams)};
+ });
+ var total=rows.reduce(function(s,r){return s+r.liters;},0);
+ rows.forEach(function(r){r.share=total>0?r.liters/total:0;});
+ rows.sort(function(a,b){return b.liters-a.liters;});
+ return {rows:rows,total:total};
+}
+function totalWater(items){return breakdown(items).total;}
+function comparisons(total){
+ return COMPARE.map(function(c){
+  return {id:c.id,name:c.name,litersEach:c.liters,count:c.liters>0?total/c.liters:0};
+ });
+}
+function extrapolate(dailyTotal){
+ return {day:dailyTotal,week:dailyTotal*7,month:dailyTotal*30,year:dailyTotal*365};
+}
+/* 每個品項的替代建議（只列能省水的） */
+function swapSuggestions(items){
+ var out=[];
+ (items||[]).forEach(function(it,i){
+  var f=foodById(it.id);if(!f||!f.swap)return;
+  var alt=foodById(f.swap);if(!alt)return;
+  var before=itemWater(it.id,it.grams),after=itemWater(alt.id,it.grams);
+  if(after<before)out.push({index:i,fromId:f.id,fromName:f.name,toId:alt.id,toName:alt.name,
+   grams:it.grams,before:before,after:after,saving:before-after,
+   savingPct:before>0?(before-after)/before*100:0});
+ });
+ out.sort(function(a,b){return b.saving-a.saving;});
+ return out;
+}
+function applySwap(items,index){
+ var copy=(items||[]).map(function(it){return {id:it.id,grams:it.grams};});
+ var f=copy[index]&&foodById(copy[index].id);
+ if(f&&f.swap)copy[index].id=f.swap;
+ return copy;
+}
+/* 全部套用建議後的總量（每品項只換一次） */
+function swappedTotal(items){
+ var copy=(items||[]).map(function(it){return {id:it.id,grams:it.grams};});
+ swapSuggestions(items).forEach(function(s){copy[s.index].id=s.toId;});
+ return totalWater(copy);
+}
+
+/* ---------- UI ---------- */
+var state={items:[],breakdown:null,total:0};
+function $(id){return document.getElementById(id);}
+function fmt(x,n){return Number(x).toLocaleString('zh-Hant',{maximumFractionDigits:n==null?0:n,minimumFractionDigits:0});}
+function stat(k,v){return '<div class="stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';}
+function buildUI(){
+ var sel=$('foodSel'),cats={};
+ FOODS.forEach(function(f){
+  if(!cats[f.cat]){var g=document.createElement('optgroup');g.label=f.cat;sel.appendChild(g);cats[f.cat]=g;}
+  var o=document.createElement('option');o.value=f.id;
+  o.textContent=f.name+'（'+fmt(f.lPerKg)+' L/kg）';cats[f.cat].appendChild(o);
+ });
+ sel.value='beef';
+ sel.addEventListener('change',syncFoodInfo);
+ $('addBtn').addEventListener('click',function(){
+  addItem(sel.value,Number($('grams').value)||0);
+ });
+ var pr=$('presets');
+ Object.keys(PRESETS).forEach(function(name){
+  var b=document.createElement('button');b.type='button';b.textContent=name;
+  b.addEventListener('click',function(){applyPreset(name);});
+  pr.appendChild(b);
+ });
+ var clr=document.createElement('button');clr.type='button';clr.textContent='清空';clr.className='danger';
+ clr.addEventListener('click',function(){state.items=[];update();});
+ pr.appendChild(clr);
+ $('refBody').innerHTML=FOODS.slice().sort(function(a,b){return b.lPerKg-a.lPerKg;}).map(function(f){
+  return '<tr><td>'+f.name+'</td><td><span class="tag">'+f.cat+'</span></td>'+
+   '<td class="num">'+fmt(f.lPerKg)+'</td><td class="num">'+f.serving+' g</td>'+
+   '<td class="num">'+fmt(itemWater(f.id,f.serving))+' L</td></tr>';
+ }).join('');
+ syncFoodInfo();
+}
+function syncFoodInfo(){
+ var f=foodById($('foodSel').value);
+ if(f){$('grams').value=f.serving;
+  $('foodInfo').textContent='常見一份 '+f.serving+' g ≈ '+fmt(itemWater(f.id,f.serving))+' L（估計）';}
+}
+function addItem(id,grams){
+ if(!foodById(id)||!(grams>0))return;
+ var ex=null;
+ state.items.forEach(function(it){if(it.id===id)ex=it;});
+ if(ex)ex.grams+=grams;else state.items.push({id:id,grams:grams});
+ update();
+}
+function applyPreset(name){
+ state.items=(PRESETS[name]||[]).map(function(it){return {id:it.id,grams:it.grams};});
+ update();
+}
+function update(){
+ var bd=breakdown(state.items);state.breakdown=bd;state.total=bd.total;
+ $('emptyNote').style.display=state.items.length?'none':'';
+ $('menuBody').innerHTML=bd.rows.map(function(r){
+  return '<tr><td>'+r.name+'</td><td class="num hide">'+fmt(r.lPerKg)+'</td>'+
+   '<td class="num"><input type="number" min="0" step="10" value="'+r.grams+'" data-idx="'+r.index+'" aria-label="'+r.name+' 克數" style="width:72px"></td>'+
+   '<td class="num"><strong>'+fmt(r.liters)+'</strong></td>'+
+   '<td class="hide"><div class="bar"><div class="fill" style="width:'+Math.round(r.share*100)+'%"></div></div>'+fmt(r.share*100,1)+'%</td>'+
+   '<td><button type="button" class="small danger" data-del="'+r.index+'">移除</button></td></tr>';
+ }).join('');
+ document.querySelectorAll('#menuBody input').forEach(function(inp){
+  inp.addEventListener('change',function(){
+   var i=Number(inp.dataset.idx),g=Math.max(0,Number(inp.value)||0);
+   if(g===0)state.items.splice(i,1);else state.items[i].grams=g;
+   update();
+  });
+ });
+ document.querySelectorAll('#menuBody [data-del]').forEach(function(btn){
+  btn.addEventListener('click',function(){state.items.splice(Number(btn.dataset.del),1);update();});
+ });
+ var top=bd.rows[0];
+ $('totalStats').innerHTML=
+  stat('菜單總水足跡',fmt(bd.total)+' L')+
+  stat('品項數',state.items.length+' 項')+
+  stat('最大來源',top?(top.name+'（'+fmt(top.share*100,0)+'%）'):'—')+
+  stat('相當於淋浴',fmt(bd.total/50,1)+' 次');
+ $('compareList').innerHTML=comparisons(bd.total).map(function(c){
+  return '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0">'+
+   '<span>'+c.name+'（'+c.litersEach+' L）</span><strong>≈ '+fmt(c.count,c.count<10?1:0)+' 次份</strong></div>';
+ }).join('');
+ var swaps=swapSuggestions(state.items);
+ $('swapList').innerHTML=swaps.length?swaps.map(function(s){
+  return '<div class="swap"><strong>'+s.fromName+'</strong> '+s.grams+' g（'+fmt(s.before)+' L）→ '+
+   '<strong>'+s.toName+'</strong> 同份量（'+fmt(s.after)+' L）'+
+   ' <span class="save">省 '+fmt(s.saving)+' L（-'+fmt(s.savingPct,0)+'%）</span> '+
+   '<button type="button" class="small" data-swap="'+s.index+'">套用</button></div>';
+ }).join(''):'<p class="note">目前菜單沒有明顯的低水替代建議（或菜單是空的）。</p>';
+ document.querySelectorAll('#swapList [data-swap]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+   state.items=applySwap(state.items,Number(btn.dataset.swap));update();
+  });
+ });
+ var ex=extrapolate(bd.total),sw=swappedTotal(state.items),exSw=extrapolate(sw);
+ $('extraStats').innerHTML=
+  stat('若每天這樣吃・一週',fmt(ex.week)+' L')+
+  stat('一個月（30 天）',fmt(ex.month)+' L')+
+  stat('一年（365 天）',fmt(ex.year)+' L')+
+  stat('全部套用替代・每天',fmt(sw)+' L（省 '+fmt(bd.total-sw)+' L）')+
+  stat('全部套用替代・一年省',fmt(ex.year-exSw.year)+' L');
+ drawChart(bd);
+}
+function drawChart(bd){
+ var cv=$('chart');if(!cv||!cv.getContext)return;
+ var ctx=null;try{ctx=cv.getContext('2d');}catch(e){ctx=null;}
+ if(!ctx)return; /* jsdom / 無 canvas 時略過 */
+ var W=cv.width,H=cv.height,rows=bd.rows.slice(0,8);
+ ctx.clearRect(0,0,W,H);ctx.font='13px system-ui';ctx.fillStyle='#5f737a';
+ if(!rows.length){ctx.fillText('加入食物後顯示各品項水足跡',16,28);return;}
+ var max=rows[0].liters||1,labelW=150,valW=110,top=12,rowH=(H-top*2)/rows.length;
+ rows.forEach(function(r,i){
+  var y=top+i*rowH;
+  ctx.fillStyle='#1e2b30';ctx.fillText(r.name+' '+r.grams+'g',8,y+rowH*0.62);
+  ctx.fillStyle='#14708c';
+  var w=Math.max(2,(W-labelW-valW)*r.liters/max);
+  ctx.fillRect(labelW,y+rowH*0.18,w,rowH*0.55);
+  ctx.fillStyle='#5f737a';ctx.fillText(fmt(r.liters)+' L',labelW+w+8,y+rowH*0.62);
+ });
+}
+buildUI();
+applyPreset('牛肉漢堡餐');
+window.__app={FOODS:FOODS,PRESETS:PRESETS,COMPARE:COMPARE,foodById:foodById,
+ itemWater:itemWater,breakdown:breakdown,totalWater:totalWater,comparisons:comparisons,
+ extrapolate:extrapolate,swapSuggestions:swapSuggestions,applySwap:applySwap,
+ swappedTotal:swappedTotal,addItem:addItem,applyPreset:applyPreset,state:state};
+</script>
+</body>
+</html>
